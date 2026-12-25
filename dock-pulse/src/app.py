@@ -31,5 +31,38 @@ def control_container(action, container_id):
     except Exception as e:
         return jsonify({'status': 'error', 'message': str(e)}), 500
 
+@app.route('/container/<container_id>/logs', methods=['GET'])
+def container_logs(container_id):
+    try:
+        import docker
+
+        client = docker.from_env()
+        container = client.containers.get(container_id)
+
+        logs = container.logs(
+            tail=200,
+            timestamps=True
+        ).decode('utf-8', errors='replace')
+
+        return jsonify({
+            'status': 'success',
+            'container': container.name,
+            'logs': logs
+        })
+
+    except docker.errors.NotFound:
+        return jsonify({
+            'status': 'error',
+            'message': 'Container nicht gefunden.'
+        }), 404
+
+    except Exception:
+        app.logger.exception('Fehler beim Abrufen der Logs')
+        return jsonify({
+            'status': 'error',
+            'message': 'Logs konnten nicht geladen werden.'
+        }), 500
+
+
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000, debug=False)
+    app.run(host='0.0.0.0', port=5000, debug=false)

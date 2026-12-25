@@ -1,34 +1,74 @@
+import glob
 import docker
 import psutil
+
 
 class DockerMonitor:
     def __init__(self):
         try:
-            # Verbindet sich mit dem lokalen Docker-Socket (unter Linux/ZimaOS /var/run/docker.sock)
             self.client = docker.from_env()
         except Exception as e:
             self.client = None
             print(f"Fehler bei der Docker-Verbindung: {e}")
 
+    def get_cpu_temperature(self) -> str:
+        # 1. Versuch: psutil Sensoren (funktioniert v. a. direkt auf dem Host)
+        try:
+            temps = psutil.sensors_temperatures()
+            if temps:
+                preferred_keys = (
+                    "coretemp",
+                    "k10temp",
+                    "zenpower",
+                    "cpu_thermal",
+                    "acpitz",
+                )
+                ordered_keys = [k for k in preferred_keys if k in temps] + [
+                    k for k in temps.keys() if k not in preferred_keys
+                ]
+                for key in ordered_keys:
+                    for entry in temps[key]:
+                        if entry.current is not None and entry.current > 0:
+                            return f"{entry.current:.1f} °C"
+        except Exception:
+            pass
+
+        # 2. Fallback: Linux thermal_zone (hilft oft, wenn /sys durchgereicht ist)
+        try:
+            for zone_path in sorted(glob.glob("/sys/class/thermal/thermal_zone*/temp")):
+                with open(zone_path, "r", encoding="utf-8") as f:
+                    raw = f.read().strip()
+                if raw.isdigit():
+                    temp_c = int(raw) / 1000.0
+                    if 0 < temp_c < 130:
+                        return f"{temp_c:.1f} °C"
+        except Exception:
+            pass
+
+        return "N/A"
+
     def get_system_stats(self):
         try:
             cpu_total = psutil.cpu_percent(interval=None)
             mem = psutil.virtual_memory()
-            
+            cpu_temp = self.get_cpu_temperature()
+
             total_gb = mem.total / (1024**3)
             used_gb = mem.used / (1024**3)
-            
+
             return {
-                'cpu_total': f"{cpu_total:.1f}%",
-                'ram_total': f"{used_gb:.1f} GB / {total_gb:.1f} GB",
-                'ram_percent': mem.percent
+                "cpu_total": f"{cpu_total:.1f}%",
+                "cpu_temp": cpu_temp,
+                "ram_total": f"{used_gb:.1f} GB / {total_gb:.1f} GB",
+                "ram_percent": mem.percent,
             }
         except Exception as e:
             print(f"Fehler beim Abrufen der System-Stats: {e}")
             return {
-                'cpu_total': "0.0%",
-                'ram_total': "0.0 GB / 0.0 GB",
-                'ram_percent': 0
+                "cpu_total": "0.0%",
+                "cpu_temp": "N/A",
+                "ram_total": "0.0 GB / 0.0 GB",
+                "ram_percent": 0,
             }
 
     def get_container_stats(self):
