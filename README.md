@@ -104,7 +104,7 @@ Für die Docker-Installation benötigst du:
 
 ```bash
 git clone https://github.com/lennyklein/DockPuls.git
-cd DockPulse/dock-pulse
+cd DockPuls/dock-puls
 ```
 
 ### DockPuls starten
